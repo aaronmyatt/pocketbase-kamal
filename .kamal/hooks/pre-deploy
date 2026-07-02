@@ -1,0 +1,79 @@
+#!/bin/sh
+# ─────────────────────────────────────────────────────────────────
+#  .kamal/hooks/pre-deploy
+# ─────────────────────────────────────────────────────────────────
+#
+#  Final set of guardrails Kamal runs immediately before a deploy.
+#  By the time we get here the husky pre-commit / pre-push hooks have
+#  already passed (or were skipped because the template wasn't yet
+#  initialised), so this script focuses on the things that ONLY make
+#  sense at deploy time:
+#
+#    1. Working tree must be clean. A `kamal deploy` from a dirty tree
+#       ships the last committed image — silently inconsistent with
+#       what you're looking at locally.
+#    2. You must be on `main`. Hot-fix branches deploy via "merge to
+#       main, push, deploy" — never directly.
+#    3. `npm run check` must pass. Same checks as pre-push, run again
+#       here so an out-of-band `kamal deploy` (no git push) can't skip
+#       them.
+#
+#  Kamal exposes useful env vars to hooks: KAMAL_COMMAND, KAMAL_ROLE,
+#  KAMAL_HOSTS, KAMAL_DESTINATION, KAMAL_RECORDED_AT, KAMAL_PERFORMER.
+#  Ref: https://kamal-deploy.org/docs/configuration/hooks/
+#
+#  Escape hatch: KAMAL_SKIP_LOCAL_CHECKS=1 kamal deploy
+#  (use sparingly — there's almost always a better fix than skipping)
+# ─────────────────────────────────────────────────────────────────
+
+set -e
+
+# ── Honour the global skip ───────────────────────────────────────
+if [ "${KAMAL_SKIP_LOCAL_CHECKS:-}" = "1" ]; then
+  echo "› kamal/pre-deploy: KAMAL_SKIP_LOCAL_CHECKS=1 — skipping local guards"
+  exit 0
+fi
+
+# ── Template init probe ──────────────────────────────────────────
+# If you're trying to deploy from an un-initialised template you'll
+# hit much louder failures further on (placeholder image, no secrets);
+# bail with a clear message instead.
+if ! npm run --silent is-initialized; then
+  echo "✗ kamal/pre-deploy: template is not initialised yet"
+  echo "  Fill in config/deploy.yml placeholders and create .kamal/secrets first."
+  exit 1
+fi
+
+# ── 1. Clean working tree ────────────────────────────────────────
+if [ -n "$(git status --porcelain)" ]; then
+  echo "✗ kamal/pre-deploy: uncommitted changes in the working tree."
+  echo "  Either commit them (they'll auto-deploy via post-commit) or stash:"
+  echo "    git stash --include-untracked"
+  exit 1
+fi
+
+# ── 2. Must be on main ───────────────────────────────────────────
+branch=$(git rev-parse --abbrev-ref HEAD)
+if [ "$branch" != "main" ]; then
+  echo "✗ kamal/pre-deploy: refusing to deploy from branch '$branch'."
+  echo "  Merge to main, then deploy:"
+  echo "    git checkout main && git merge $branch && git push"
+  exit 1
+fi
+
+# ── 3. Not behind origin/main ────────────────────────────────────
+# Don't fail when offline — `git fetch` may error legitimately.
+if git fetch origin main --quiet 2>/dev/null; then
+  if ! git merge-base --is-ancestor origin/main HEAD; then
+    echo "✗ kamal/pre-deploy: local main is behind origin/main."
+    echo "  Pull first:"
+    echo "    git pull --ff-only origin main"
+    exit 1
+  fi
+fi
+
+# ── 4. Re-run the full check suite ───────────────────────────────
+echo "› kamal/pre-deploy: running npm run check …"
+npm run --silent check
+
+echo "✓ kamal/pre-deploy: all guards passed for commit $(git rev-parse --short HEAD)"

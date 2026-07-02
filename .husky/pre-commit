@@ -1,0 +1,16 @@
+# ── pre-commit ──────────────────────────────────────────────────
+# Runs FAST checks against just the staged files via lint-staged
+# (eslint --fix + secretlint). The exhaustive check suite runs in
+# pre-push so every commit stays cheap.
+#
+# Gated by `npm run is-initialized`: while the template hasn't been
+# customised yet (no .kamal/secrets, deploy.yml still has placeholders)
+# this hook is a no-op so a fresh clone can be hacked on freely.
+# ───────────────────────────────────────────────────────────────────
+
+if ! npm run --silent is-initialized; then
+  echo "› husky/pre-commit: template not initialised — skipping"
+  exit 0
+fi
+
+npx --no -- lint-staged

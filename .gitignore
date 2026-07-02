@@ -1,0 +1,59 @@
+# ─────────────────────────────────────────────────────────────────
+#  .gitignore — files git should never track
+# ─────────────────────────────────────────────────────────────────
+#  Pattern primer:
+#    foo/         match directory anywhere
+#    /foo         match file/dir only at repo root
+#    *.ext        glob — only within a single path segment
+#    **/foo       glob — across nested directories
+#    !foo         NEGATION — un-ignore a previously-ignored path
+#                 (only effective on files; can't un-ignore inside an
+#                 already-ignored DIR, hence the `pb_data/*` trick below)
+#  Ref: https://git-scm.com/docs/gitignore
+# ─────────────────────────────────────────────────────────────────
+
+# ── Kamal secrets (NEVER commit) ─────────────────────────────────
+# The `.kamal/secrets` file holds your live credentials. Treat any
+# accidental commit as a leak — rotate and rewrite history.
+# Ref: https://kamal-deploy.org/docs/configuration/environment-variables/
+.kamal/secrets
+.kamal/secrets.*
+
+# ── PocketBase data (local dev) ───────────────────────────────────
+# Ignore everything inside pb_data EXCEPT the auto-generated JSVM type
+# definitions, which we keep in git so hooks/migrations have autocomplete
+# without every contributor needing to run `npm run setup` locally first.
+# Note the two-line pattern: we can't `!pb_data/types.d.ts` directly if
+# `pb_data/` itself is ignored — git can't recurse into an ignored dir
+# to discover the negation. So we ignore CONTENTS (`pb_data/*`) but
+# leave the dir itself trackable, then un-ignore the one file we want.
+pb_data/*
+!pb_data/types.d.ts
+
+# ── Vendored frontend libraries (written by `npm run setup`) ──────
+# These are pinned in scripts/setup.mjs and re-downloadable on demand,
+# so we keep them out of git to avoid bloating diffs. CI re-vendors
+# before the image build (.github/workflows/checks.yml runs npm run
+# vendor).
+pb_public/vendor/
+
+# ── OS / editor ───────────────────────────────────────────────────
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# ── Node tooling ──────────────────────────────────────────────────
+# `node_modules` is created by `npm install` (husky / eslint /
+# secretlint live there). Everything else here is precautionary for
+# when you bolt on a frontend build pipeline.
+node_modules/
+dist/
+.cache/
+
+# ── Env files ─────────────────────────────────────────────────────
+# `.env` and `.env.*.local` typically hold per-developer credentials
+# (SMTP sandbox, local API keys). Keep the `.example` variants in git.
+.env
+.env.local
+.env.*.local

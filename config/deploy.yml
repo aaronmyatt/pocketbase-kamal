@@ -1,0 +1,111 @@
+# ─────────────────────────────────────────────────────────────────
+#  Kamal v2 – PocketBase deployment configuration
+#  Docs: https://kamal-deploy.org
+#
+#  Quick-start checklist:
+#  1. Replace every <PLACEHOLDER> value below
+#  2. Fill in .kamal/secrets
+#  3. Run: kamal setup   (first time)
+#        kamal deploy   (subsequent deploys)
+# ─────────────────────────────────────────────────────────────────
+
+# ── Identity ──────────────────────────────────────────────────────
+service: pocketbase
+image: <YOUR_REGISTRY_USERNAME>/pocketbase   # e.g. ghcr.io/acme/pocketbase
+
+# ── Servers ───────────────────────────────────────────────────────
+servers:
+  web:
+    hosts:
+      - <YOUR_SERVER_IP>                      # e.g. 1.2.3.4
+    labels:
+      # Add any extra Traefik / kamal-proxy labels here if needed
+      traefik.enable: "true"
+
+# ── Proxy (kamal-proxy / Traefik) ────────────────────────────────
+proxy:
+  ssl: true                                   # auto TLS via Let's Encrypt
+  host: <YOUR_DOMAIN>                         # e.g. pb.example.com
+  app_port: 8090
+  # Optional: increase timeouts for large file uploads
+  response_timeout: 300
+  # Forward the real IP so PocketBase audit logs are useful
+  forward_headers: true
+
+# ── Container registry ────────────────────────────────────────────
+registry:
+  # GitHub Container Registry example – swap for Docker Hub / ECR / etc.
+  server: ghcr.io
+  username: <YOUR_GITHUB_USERNAME>
+  password:
+    - KAMAL_REGISTRY_PASSWORD               # pulled from .kamal/secrets
+
+# ── Environment variables ─────────────────────────────────────────
+# The PocketBase image reads these on every boot. pb_hooks/smtp.pb.js
+# applies the PB_SMTP_* / PB_SENDER_* values to the settings table so
+# OTP / verification emails work without any admin-UI clicks.
+env:
+  # Non-sensitive values go here (committed to git). Edit per environment.
+  clear:
+    PB_SMTP_HOST: "smtp.resend.com"        # or smtp.postmarkapp.com, smtp.sendgrid.net, …
+    PB_SMTP_PORT: "587"                     # 587 = STARTTLS (most providers), 465 = implicit TLS
+    PB_SMTP_TLS: "false"                    # "true" for implicit TLS on port 465
+    PB_SENDER_NAME: "PocketBase App"
+    PB_SENDER_ADDRESS: "no-reply@example.com"  # must be on a verified sending domain
+    PB_SUPERUSER_EMAIL: "admin@your.domain"     # consumed by pb_hooks/superuser.pb.js
+
+  # Sensitive values – referenced by name, resolved from .kamal/secrets
+  secret:
+    - PB_ENCRYPTION_KEY                     # 32-char random string for data-at-rest encryption
+    - PB_SMTP_USER                          # SMTP login (often "apikey" or a username)
+    - PB_SMTP_PASS                          # SMTP password / API token
+    - PB_SUPERUSER_PASSWORD                 # consumed by pb_hooks/superuser.pb.js
+
+# ── Persistent storage ────────────────────────────────────────────
+# pb_data holds the SQLite DB, file uploads and internal PocketBase state.
+# It is mounted into the container from the host so data survives redeploys.
+volumes:
+  - /var/data/pocketbase/pb_data:/pb/pb_data
+
+# ── SSH connection ────────────────────────────────────────────────
+ssh:
+  user: ubuntu                               # your server's SSH user
+  # keys:
+  #   - ~/.ssh/id_ed25519                   # uncomment to pin a specific key
+
+# ── Builder ───────────────────────────────────────────────────────
+builder:
+  # Multiplatform build (useful if your dev machine is Apple Silicon
+  # but the server is amd64). Remove 'arch' if not needed.
+  arch: amd64
+  # Uncomment for multi-arch (slower):
+  # multiarch: true
+
+  args:
+    PB_VERSION: "0.28.2"                    # keep in sync with Dockerfile ARG default
+
+# ── Health check ──────────────────────────────────────────────────
+# Kamal waits for this to pass before cutting over traffic.
+healthcheck:
+  path: /api/health
+  port: 8090
+  max_attempts: 10
+  interval: 3s
+
+# ── Accessories ───────────────────────────────────────────────────
+# PocketBase is self-contained (SQLite), so no database accessory
+# is required. Add accessories here for anything extra, e.g. an
+# S3-compatible store or a caching layer.
+#
+# accessories:
+#   minio:
+#     image: minio/minio
+#     host: <YOUR_SERVER_IP>
+#     port: 9000
+#     cmd: server /data --console-address ":9001"
+#     volumes:
+#       - /var/data/minio:/data
+#     env:
+#       secret:
+#         - MINIO_ROOT_USER
+#         - MINIO_ROOT_PASSWORD

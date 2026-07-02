@@ -1,0 +1,16 @@
+# ── pre-push ────────────────────────────────────────────────────
+# Runs the FULL check suite (eslint over the whole repo, secretlint
+# over every tracked file, deploy.yml placeholder validation) before
+# any commit leaves the developer's machine. Catches regressions that
+# touch files outside the pre-commit staged set.
+#
+# Gated the same way as pre-commit so the template itself stays
+# friction-free until it's been customised for a real project.
+# ───────────────────────────────────────────────────────────────────
+
+if ! npm run --silent is-initialized; then
+  echo "› husky/pre-push: template not initialised — skipping"
+  exit 0
+fi
+
+npm run --silent check

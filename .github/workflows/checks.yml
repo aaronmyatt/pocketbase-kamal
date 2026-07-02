@@ -1,0 +1,47 @@
+# .github/workflows/checks.yml
+# ─────────────────────────────────────────────────────────────────
+#  Pull-request checks (NOT a deploy workflow).
+#
+#  Deploys for this template happen locally via `kamal deploy`, fired
+#  automatically by the husky post-commit hook when you commit to main
+#  (see .husky/post-commit). The PR check here is a backstop so a
+#  contributor's PR is verified before review — it never deploys.
+#
+#  If a PR comes from a fork the npm install step still works; only
+#  the missing .kamal/secrets means deploy.yml-placeholder checks may
+#  trip (which is correct — fork PRs shouldn't pass production gates).
+# ─────────────────────────────────────────────────────────────────
+
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Lint + Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        # `--ignore-scripts` skips the `prepare` (husky install) hook —
+        # CI doesn't need git hooks installed inside the runner.
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Secret scan
+        run: npm run secrets:scan

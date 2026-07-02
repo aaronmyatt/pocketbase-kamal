@@ -1,0 +1,57 @@
+# ── post-commit ─────────────────────────────────────────────────
+# Every commit to `main` triggers `kamal deploy` immediately. This is
+# deliberate: the Kamal philosophy (and this template's policy) is
+# that `main` IS production. The friction of "every main commit ships"
+# forces you to do real work on feature branches and only land changes
+# you're ready to defend in front of users.
+#
+# Escape hatches:
+#   • Commit on any other branch                — no deploy
+#   • SKIP_DEPLOY=1 git commit …                — emergency bypass
+#   • git commit --no-verify …                  — skips husky entirely
+#
+# Gated by `npm run is-initialized` so the template itself never
+# tries to deploy while you're working on the template's own repo.
+# ───────────────────────────────────────────────────────────────────
+
+if ! npm run --silent is-initialized; then
+  exit 0
+fi
+
+if [ "${SKIP_DEPLOY:-}" = "1" ]; then
+  echo "› husky/post-commit: SKIP_DEPLOY=1 — not deploying"
+  exit 0
+fi
+
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+if [ "$branch" != "main" ]; then
+  exit 0
+fi
+
+# Refuse to deploy from a detached HEAD or during a rebase / merge
+# where the working tree might not reflect what you think it does.
+if [ -d "$(git rev-parse --git-dir)/rebase-merge" ] \
+   || [ -d "$(git rev-parse --git-dir)/rebase-apply" ] \
+   || [ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then
+  echo "› husky/post-commit: rebase/merge in progress — skipping auto-deploy"
+  exit 0
+fi
+
+# Confirm kamal is available before we make any promises.
+if ! command -v kamal >/dev/null 2>&1; then
+  echo "✗ husky/post-commit: \`kamal\` not on PATH — install with: gem install kamal"
+  echo "  Commit was created locally but NOT deployed."
+  exit 0
+fi
+
+echo ""
+echo "──────────────────────────────────────────────────────────"
+echo "  Commit landed on main → kamal deploy"
+echo "  (set SKIP_DEPLOY=1 to bypass for the next commit)"
+echo "──────────────────────────────────────────────────────────"
+echo ""
+
+# Run kamal in the foreground so the user sees the build / push /
+# health-check output in their terminal. A non-zero exit code from
+# kamal does NOT roll back the commit — fix forward.
+exec kamal deploy

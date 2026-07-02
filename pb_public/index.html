@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!--
+  ─────────────────────────────────────────────────────────────────
+   PocketBase × Mithril.js SPA — template entrypoint
+  ─────────────────────────────────────────────────────────────────
+   • Served as a static file by PocketBase from /pb_public.
+     Ref: https://pocketbase.io/docs/files-uploads/#serving-static-files
+   • No bundler/build step — every script is loaded directly from a
+     CDN or from this folder. Easier to read, audit, and modify.
+   • Open-Props supplies the design tokens (--size-*, --font-*, etc.)
+     that all stylesheets in this template build on.
+     Ref: https://open-props.style/#getting-started
+   • Mithril.js (v2.x) is the SPA framework.
+     Ref: https://mithril.js.org/
+   • The PocketBase JS SDK talks to /api on the same origin.
+     Ref: https://github.com/pocketbase/js-sdk
+  ─────────────────────────────────────────────────────────────────
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PocketBase App</title>
+
+    <!--
+      ── Open-Props ──
+      A drop-in design-token CSS bundle. We load the full library plus the
+      optional normalize sheet for a sensible cross-browser baseline.
+      Files are vendored locally by `npm run setup` (see scripts/setup.mjs)
+      so the app works offline; bump versions there to upgrade.
+      Ref: https://open-props.style/#imports
+    -->
+    <link rel="stylesheet" href="/vendor/open-props/open-props.min.css" />
+    <link rel="stylesheet" href="/vendor/open-props/normalize.min.css" />
+    <link rel="stylesheet" href="/vendor/open-props/buttons.min.css" />
+    <link rel="stylesheet" href="/vendor/open-props/animations.min.css" />
+
+    <!-- Local theme overrides built on top of open-props tokens -->
+    <link rel="stylesheet" href="/shared/base.css" />
+    <link rel="stylesheet" href="/styles.css" />
+
+    <!--
+      ── Theme bootstrap ──
+      Runs synchronously in <head> so we never see a "flash of wrong theme"
+      on first paint. Sets data-theme="light|dark" on <html>.
+      Ref: https://web.dev/articles/color-scheme
+    -->
+    <script src="/shared/theme.js"></script>
+  </head>
+  <body>
+    <!-- Mithril mount point — populated by /app.js once scripts finish loading. -->
+    <div id="app"></div>
+
+    <!--
+      ── Vendor scripts ──
+      Both files are written to /vendor by `npm run setup` —
+      versions are pinned in scripts/setup.mjs.
+      See the next comment block for details on defer behaviour.
+      -->
+      <!--
+      All scripts below are deferred — the browser fetches them in parallel
+      without blocking HTML parse, while preserving their relative execution
+      order. Deferred scripts run after parsing finishes but before
+      DOMContentLoaded, so `m` and `PocketBase` globals are still guaranteed
+      before any of our own code executes.
+      Ref: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/script#defer
+      -->
+    <!-- Mithril 2.x — Ref: https://mithril.js.org/installation.html -->
+    <script defer src="/vendor/mithril/mithril.min.js"></script>
+    <!-- PocketBase JS SDK — exposes `globalThis.PocketBase`. Ref: https://github.com/pocketbase/js-sdk#usage-in-the-browser -->
+    <script defer src="/vendor/pocketbase/pocketbase.umd.js"></script>
+
+    <!-- ── Shared utilities (must load before state/components) ── -->
+    <script defer src="/shared/hashRouter.js"></script>
+    <script defer src="/shared/pb.js"></script>
+    <!-- $p — RFC 6901 JSON Pointer helper used by pipelines. -->
+    <script defer src="/shared/jsonpointer.js"></script>
+    <!-- $$.Pipeline — sequential async pipeline runner. -->
+    <script defer src="/shared/pipeline.js"></script>
+    <!-- $$.pipelines.* — named pipelines built on Pipeline + $p. -->
+    <script defer src="/shared/pipelines.js"></script>
+
+    <!-- ── App state + actions ── -->
+    <script defer src="/state.js"></script>
+
+    <!-- ── Components (any load order; all attach to $$.components) ── -->
+    <script defer src="/components/Loading.js"></script>
+    <script defer src="/components/Layout.js"></script>
+    <script defer src="/components/Login.js"></script>
+    <script defer src="/components/Home.js"></script>
+
+    <!-- ── Entry: mounts Mithril + wires hash routing ── -->
+    <script defer src="/app.js"></script>
+  </body>
+</html>

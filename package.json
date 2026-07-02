@@ -1,0 +1,36 @@
+{
+  "name": "pocketbase-kamal-template",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PocketBase × Kamal × Mithril.js deployable starter — see README.md",
+  "type": "module",
+  "scripts": {
+    "prepare": "husky || true",
+    "setup": "node scripts/setup.mjs",
+    "vendor": "node scripts/setup.mjs --skip-types",
+    "gen-types": "node scripts/setup.mjs --skip-vendor",
+    "clean:vendor": "node scripts/setup.mjs --clean",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "secrets:scan": "secretlint --secretlintignore .gitignore '**/*'",
+    "check:config": "node scripts/check-deploy-config.mjs",
+    "check": "node scripts/check.mjs",
+    "is-initialized": "node scripts/is-initialized.mjs"
+  },
+  "lint-staged": {
+    "*.{js,mjs}": "eslint --fix",
+    "*": "secretlint"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "@secretlint/secretlint-rule-preset-recommend": "^9.0.0",
+    "eslint": "^9.13.0",
+    "globals": "^15.11.0",
+    "husky": "^9.1.6",
+    "lint-staged": "^15.2.10",
+    "secretlint": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

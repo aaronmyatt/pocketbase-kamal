@@ -1,0 +1,112 @@
+# docker-compose.yml
+# ─────────────────────────────────────────────────────────────────
+#  Local development orchestration. Mirrors the production container
+#  setup closely so "works in dev" is a strong signal about prod.
+#
+#  Usage:
+#    docker compose up                    foreground, logs to stdout
+#    docker compose up -d                 detached
+#    docker compose down                  stop + remove
+#    docker compose down -v               + wipe ALL volumes (data loss)
+#    docker compose logs -f pocketbase    tail logs
+#
+#  Refs:
+#    Compose spec — https://github.com/compose-spec/compose-spec/blob/main/spec.md
+#    CLI ref      — https://docs.docker.com/reference/cli/docker/compose/
+#
+#  Note: this is a Compose **v2** file. Newer Docker installs use
+#  `docker compose` (one binary, plugin); older ones use `docker-compose`
+#  (a separate Python tool). The syntax here works for both.
+# ─────────────────────────────────────────────────────────────────
+
+services:
+  pocketbase:
+    # ── Build config ──
+    # `context: .` is the build directory (where Dockerfile + the
+    # pb_* dirs live). `args` are forwarded into the Dockerfile's
+    # `ARG` declarations — keep PB_VERSION in sync with the
+    # ARG default in the Dockerfile and the builder.args value
+    # in config/deploy.yml so the three places never drift.
+    # Ref: https://docs.docker.com/compose/compose-file/build/
+    build:
+      context: .
+      args:
+        PB_VERSION: "0.28.2"
+
+    # ── Port publish ──
+    # "HOST:CONTAINER". Bind to a high port locally if 8090 is in use,
+    # e.g. "9090:8090".
+    # Ref: https://docs.docker.com/compose/compose-file/05-services/#ports
+    ports:
+      - "8090:8090"
+
+    # ── Volumes ──
+    # We deliberately use BIND mounts (./host : container) rather than
+    # named volumes here so the host editor sees the same files the
+    # container does. Trade-off: bind mounts have slower I/O on macOS
+    # / Windows via the file-sharing layer than named volumes do — fine
+    # for dev, not for prod (prod uses a host directory in deploy.yml).
+    # Ref: https://docs.docker.com/storage/bind-mounts/
+    volumes:
+      # Bind-mount pb_data so PocketBase's auto-generated types.d.ts is
+      # visible to your editor on the host (used by ///<reference> in
+      # pb_hooks and pb_migrations). The directory is .gitignored except
+      # for types.d.ts itself.
+      - ./pb_data:/pb/pb_data
+      # Live-reload hooks & migrations without rebuilding. PocketBase
+      # watches these directories and reloads JS on change.
+      # Ref: https://pocketbase.io/docs/js-overview/
+      - ./pb_hooks:/pb/pb_hooks
+      - ./pb_migrations:/pb/pb_migrations
+      - ./pb_public:/pb/pb_public
+
+    # ── Environment ──
+    # Layered resolution order (lowest priority first):
+    #   1. `env_file` entries below          (file-based defaults)
+    #   2. `environment` map below           (compose-file values)
+    #   3. shell env at `docker compose up`  (one-off overrides)
+    # Ref: https://docs.docker.com/compose/environment-variables/envvars-precedence/
+    #
+    # `required: false` lets dev work without a .env file at all —
+    # everything falls back to the inline defaults further down. With
+    # a real .env you can point local PocketBase at a sandbox SMTP
+    # (Mailpit, Mailtrap, MailHog) without committing credentials.
+    # Ref: https://docs.docker.com/compose/environment-variables/env-file/
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # `${VAR:-fallback}` syntax = "use VAR from the env, fall back to
+      # fallback if VAR is unset OR empty". Without the colon (`${VAR-…}`)
+      # an empty value wouldn't trigger the fallback.
+      # Ref: https://docs.docker.com/compose/environment-variables/variable-interpolation/
+      PB_ENCRYPTION_KEY: "${PB_ENCRYPTION_KEY:-dev-only-key-do-not-use-in-prod-!!}"
+      # SMTP — pass through to pb_hooks/smtp.pb.js. Defaults are blank
+      # so the hook is a no-op locally unless you set them in .env.
+      PB_SMTP_HOST:      "${PB_SMTP_HOST:-}"
+      PB_SMTP_PORT:      "${PB_SMTP_PORT:-587}"
+      PB_SMTP_USER:      "${PB_SMTP_USER:-}"
+      PB_SMTP_PASS:      "${PB_SMTP_PASS:-}"
+      PB_SMTP_TLS:       "${PB_SMTP_TLS:-false}"
+      PB_SENDER_NAME:    "${PB_SENDER_NAME:-PocketBase Dev}"
+      PB_SENDER_ADDRESS: "${PB_SENDER_ADDRESS:-dev@example.com}"
+
+    # ── Restart policy ──
+    # `unless-stopped` = always restart on crash + on Docker daemon
+    # startup, EXCEPT after an explicit `docker stop`. Good local-dev
+    # default — survives reboots without fighting you when you intend
+    # to stop.
+    # Ref: https://docs.docker.com/compose/compose-file/05-services/#restart
+    restart: unless-stopped
+
+    # ── Healthcheck ──
+    # Compose-level healthcheck is independent of the in-image HEALTHCHECK
+    # in the Dockerfile — this one overrides it. We hit /api/health
+    # which PocketBase exposes specifically for liveness probes.
+    # Ref: https://docs.docker.com/compose/compose-file/05-services/#healthcheck
+    # Ref: https://pocketbase.io/docs/api-records/  (health endpoint)
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8090/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
